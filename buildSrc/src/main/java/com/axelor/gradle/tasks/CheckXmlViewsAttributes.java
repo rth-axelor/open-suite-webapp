@@ -8,4 +8,9 @@ public class CheckXmlViewsAttributes extends AbstractCheckXmlAttributes {
   protected String findSchemaPath() {
     return SCHEMA_PATH;
   }
+
+  @Override
+  protected String findLocalSchemaResource() {
+    return "/xsd/object-views.xsd";
+  }
 }

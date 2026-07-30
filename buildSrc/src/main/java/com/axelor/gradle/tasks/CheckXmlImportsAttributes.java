@@ -8,4 +8,9 @@ public class CheckXmlImportsAttributes extends AbstractCheckXmlAttributes {
   protected String findSchemaPath() {
     return SCHEMA_PATH;
   }
+
+  @Override
+  protected String findLocalSchemaResource() {
+    return "/xsd/data-import.xsd";
+  }
 }

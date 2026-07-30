@@ -64,7 +64,13 @@ public abstract class AbstractCheckXmlAttributes extends DefaultTask {
 
       if (urls.length == 2 && urls[0].equals(schemaUrl)) {
         SchemaFactory schemaFactory = SchemaFactory.newInstance(XMLConstants.W3C_XML_SCHEMA_NS_URI);
-        Schema schema = schemaFactory.newSchema(new URL(urls[1]));
+        URL localSchema = getClass().getResource(findLocalSchemaResource());
+        if (localSchema == null) {
+          throw new XmlLineException(
+              new IllegalStateException(
+                  "Local XSD resource not found on classpath: " + findLocalSchemaResource()));
+        }
+        Schema schema = schemaFactory.newSchema(localSchema);
         this.validator = schema.newValidator();
         return true;
       }
@@ -75,6 +81,8 @@ public abstract class AbstractCheckXmlAttributes extends DefaultTask {
   }
 
   protected abstract String findSchemaPath();
+
+  protected abstract String findLocalSchemaResource();
 
   protected void checkXmlFile(File file) throws XmlLineException {
     try {

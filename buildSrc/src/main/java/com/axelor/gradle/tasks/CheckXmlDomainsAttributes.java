@@ -8,4 +8,9 @@ public class CheckXmlDomainsAttributes extends AbstractCheckXmlAttributes {
   protected String findSchemaPath() {
     return SCHEMA_PATH;
   }
+
+  @Override
+  protected String findLocalSchemaResource() {
+    return "/xsd/domain-models.xsd";
+  }
 }
