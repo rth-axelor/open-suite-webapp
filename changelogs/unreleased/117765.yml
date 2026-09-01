@@ -1,0 +1,11 @@
+---
+title: "Improved the build check on module overrides so that an exception only covers the override it was granted for."
+module: axelor-base
+developer: |
+  `checkAppOverrideGuard` changes:
+
+  * allowlist entries can now be written as `<overridingClass>|<overriddenClass>`, which exempts
+    that override only. The bare `<overridingClass>` form still works and exempts every override
+    the class declares, so existing allowlists keep working.
+  * the task now fails with an explicit message when the allowlist file declared on it does not
+    exist, instead of silently behaving as if the allowlist were empty.

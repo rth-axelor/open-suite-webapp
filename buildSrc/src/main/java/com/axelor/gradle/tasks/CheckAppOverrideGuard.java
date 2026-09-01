@@ -32,8 +32,10 @@ import org.gradle.api.tasks.TaskAction;
  * when the app is off, so that deploying a module never changes the behaviour of the modules it
  * sits on top of.
  *
- * <p>Classes listed in the allowlist file are skipped: they are either behaviour-neutral overrides,
- * overrides whose parent app is a hard prerequisite, or known debt still waiting to be swept.
+ * <p>Overrides listed in the allowlist file are skipped: they are either behaviour-neutral
+ * overrides, overrides whose guard could never evaluate to false, or known debt still waiting to be
+ * swept. An allowlist entry is either {@code <overriding>|<overridden>}, exempting that override
+ * only, or a bare {@code <overriding>} exempting every override the class declares.
  */
 public class CheckAppOverrideGuard extends DefaultTask {
 
@@ -57,6 +59,18 @@ public class CheckAppOverrideGuard extends DefaultTask {
       "\nAn override must not change the behaviour of the overridden module when its own app is off."
           + "\nGuard the overriding methods on isApp(\"<app-code>\") and delegate to super, or add the"
           + "\nclass to the allowlist file with a justification if the override is legitimate.\n";
+
+  private static final char ENTRY_SEPARATOR = '|';
+
+  private static final String MISSING_ALLOWLIST =
+      "The allowlist file %s does not exist. Without it every override predating the check is"
+          + " reported as an error. Check the path declared on the checkAppOverrideGuard task.";
+
+  /** Overriding classes exempted for all their overrides, kept for backward compatibility. */
+  private final Set<String> allowedClasses = new HashSet<>();
+
+  /** Overrides exempted as an explicit overriding/overridden pair. */
+  private final Set<String> allowedOverrides = new HashSet<>();
 
   /** Fully qualified name of every scanned class, indexed by simple name. */
   private final Map<String, List<String>> classesBySimpleName = new HashMap<>();
@@ -86,14 +100,14 @@ public class CheckAppOverrideGuard extends DefaultTask {
   public void check() throws AppOverrideGuardException {
     try {
       indexClasses();
-      Set<String> allowedClasses = readAllowlist();
+      readAllowlist();
       Map<String, List<String>> errorsByModule = new TreeMap<>();
 
       for (File file : getFiles()) {
         if (!file.getName().endsWith("Module.java")) {
           continue;
         }
-        checkGuiceModule(file, allowedClasses, errorsByModule);
+        checkGuiceModule(file, errorsByModule);
       }
 
       if (!errorsByModule.isEmpty()) {
@@ -119,8 +133,7 @@ public class CheckAppOverrideGuard extends DefaultTask {
     }
   }
 
-  protected void checkGuiceModule(
-      File moduleFile, Set<String> allowedClasses, Map<String, List<String>> errorsByModule)
+  protected void checkGuiceModule(File moduleFile, Map<String, List<String>> errorsByModule)
       throws Exception {
 
     String content = read(moduleFile);
@@ -144,7 +157,7 @@ public class CheckAppOverrideGuard extends DefaultTask {
         continue;
       }
 
-      if (allowedClasses.contains(overriding) || isGuarded(overriding)) {
+      if (isAllowed(overriding, overridden) || isGuarded(overriding)) {
         continue;
       }
 
@@ -183,23 +196,41 @@ public class CheckAppOverrideGuard extends DefaultTask {
     return imports;
   }
 
-  protected Set<String> readAllowlist() throws Exception {
-    Set<String> allowedClasses = new HashSet<>();
+  /**
+   * Reads the allowlist entries. An entry is either a single overriding class name, exempting every
+   * override it declares, or the preferred {@code <overriding>|<overridden>} pair, exempting that
+   * override only.
+   */
+  protected void readAllowlist() throws Exception {
     if (allowlist == null) {
-      return allowedClasses;
+      return;
     }
     for (File file : allowlist) {
       if (!file.exists()) {
-        continue;
+        throw new AppOverrideGuardException(String.format(MISSING_ALLOWLIST, file.getPath()));
       }
       for (String line : Files.readAllLines(file.toPath(), StandardCharsets.UTF_8)) {
         String entry = line.split("#", 2)[0].trim();
-        if (!entry.isEmpty()) {
+        if (entry.isEmpty()) {
+          continue;
+        }
+        if (entry.indexOf(ENTRY_SEPARATOR) < 0) {
           allowedClasses.add(entry);
+        } else {
+          String[] pair = entry.split("\\" + ENTRY_SEPARATOR, 2);
+          allowedOverrides.add(toOverrideKey(pair[0].trim(), pair[1].trim()));
         }
       }
     }
-    return allowedClasses;
+  }
+
+  protected boolean isAllowed(String overriding, String overridden) {
+    return allowedClasses.contains(overriding)
+        || allowedOverrides.contains(toOverrideKey(overriding, overridden));
+  }
+
+  protected String toOverrideKey(String overriding, String overridden) {
+    return overriding + ENTRY_SEPARATOR + overridden;
   }
 
   /** Derives the fully qualified name of a class from the path of its source file. */
